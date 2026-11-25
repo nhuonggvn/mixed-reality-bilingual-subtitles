@@ -4,7 +4,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mr_bilingual_subtitle/core/constants/app_constants.dart';
 import 'package:mr_bilingual_subtitle/core/theme/app_theme.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/data/repositories/mr_gateway_repository_impl.dart';
+import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/repositories/mr_gateway_repository.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/presentation/bloc/gateway_bloc.dart';
+import 'package:mr_bilingual_subtitle/features/subtitle_session/data/repositories/subtitle_session_repository_impl.dart';
+import 'package:mr_bilingual_subtitle/features/subtitle_session/presentation/bloc/subtitle_session_bloc.dart';
 import 'package:mr_bilingual_subtitle/features/subtitle_session/presentation/pages/home_screen.dart';
 
 /// Điểm khởi chạy chính của ứng dụng với vùng bắt lỗi toàn cục an toàn.
@@ -46,11 +49,33 @@ class MrSubtitleApp extends StatelessWidget {
       title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,
-      home: BlocProvider<GatewayBloc>(
-        create: (_) => GatewayBloc(
-          repository: MrGatewayRepositoryImpl.createDefault(),
-        ),
-        child: const HomeScreen(),
+      home: _buildHomeWithProviders(),
+    );
+  }
+
+  Widget _buildHomeWithProviders() {
+    return RepositoryProvider<MrGatewayRepository>(
+      create: (_) => MrGatewayRepositoryImpl.createDefault(),
+      child: Builder(
+        builder: (BuildContext context) {
+          final MrGatewayRepository gatewayRepository =
+              context.read<MrGatewayRepository>();
+          return MultiBlocProvider(
+            providers: <BlocProvider<dynamic>>[
+              BlocProvider<GatewayBloc>(
+                create: (_) => GatewayBloc(repository: gatewayRepository),
+              ),
+              BlocProvider<SubtitleSessionBloc>(
+                create: (_) => SubtitleSessionBloc(
+                  sessionRepository:
+                      SubtitleSessionRepositoryImpl.createDefault(),
+                  gatewayRepository: gatewayRepository,
+                ),
+              ),
+            ],
+            child: const HomeScreen(),
+          );
+        },
       ),
     );
   }

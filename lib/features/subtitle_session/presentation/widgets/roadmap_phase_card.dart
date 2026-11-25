@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:mr_bilingual_subtitle/core/constants/app_constants.dart';
 import 'package:mr_bilingual_subtitle/core/theme/app_colors.dart';
 import 'package:mr_bilingual_subtitle/core/theme/app_text_styles.dart';
 import 'package:mr_bilingual_subtitle/core/widgets/base_info_card.dart';
@@ -18,12 +17,12 @@ class RoadmapPhaseCard extends StatelessWidget {
           _buildHeader(),
           const SizedBox(height: 10), // chỉnh khoảng cách dưới tiêu đề tiến độ
           const Text(
-            'Giai đoạn 1 hoàn tất: Trạm phát HTTPS và Secure WebSocket cổng ${AppConstants.defaultGatewayPort} kèm đo độ trễ RTT đã sẵn sàng.',
+            'Giai đoạn 4 hoàn tất: Đã hoàn thiện lưu trữ lịch sử SQLite, điều khiển hiển thị WebXR từ xa và công tắc đối chứng Cloud REST API.',
             style: AppTextStyles.bodySecondary,
           ),
           const SizedBox(height: 8), // chỉnh khoảng cách giữa hai dòng mô tả tiến độ
           const Text(
-            'Bước tiếp theo (Giai đoạn 2): Xây dựng giao diện Thực tế hỗn hợp WebXR immersive-ar Passthrough hiển thị phụ đề 3D trên kính.',
+            'Bước tiếp theo (Giai đoạn 5): Thực nghiệm đo đạc QA toàn hệ thống và hoàn thiện Báo cáo đồ án tốt nghiệp.',
             style: AppTextStyles.bodySecondary,
           ),
         ],

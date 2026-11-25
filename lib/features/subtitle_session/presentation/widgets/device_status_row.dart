@@ -7,6 +7,10 @@ import 'package:mr_bilingual_subtitle/core/widgets/base_info_card.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/gateway_status.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/presentation/bloc/gateway_bloc.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/presentation/bloc/gateway_state.dart';
+import 'package:mr_bilingual_subtitle/features/subtitle_session/domain/entities/subtitle_session_status.dart';
+import 'package:mr_bilingual_subtitle/features/subtitle_session/domain/entities/translation_engine_mode.dart';
+import 'package:mr_bilingual_subtitle/features/subtitle_session/presentation/bloc/subtitle_session_bloc.dart';
+import 'package:mr_bilingual_subtitle/features/subtitle_session/presentation/bloc/subtitle_session_state.dart';
 
 /// Hàng hiển thị song song trạng thái của thiết bị xử lý và kính thực tế hỗn hợp.
 class DeviceStatusRow extends StatelessWidget {
@@ -15,11 +19,22 @@ class DeviceStatusRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!_hasGatewayBloc(context)) {
-      return _buildRow(const GatewayStatus.initial());
+      return _buildWithSession(context, const GatewayStatus.initial());
     }
     return BlocBuilder<GatewayBloc, GatewayState>(
       builder: (BuildContext context, GatewayState state) {
-        return _buildRow(state.gatewayStatus);
+        return _buildWithSession(context, state.gatewayStatus);
+      },
+    );
+  }
+
+  Widget _buildWithSession(BuildContext context, GatewayStatus gatewayStatus) {
+    if (!_hasSubtitleSessionBloc(context)) {
+      return _buildRow(gatewayStatus, const SubtitleSessionStatus.initial());
+    }
+    return BlocBuilder<SubtitleSessionBloc, SubtitleSessionState>(
+      builder: (BuildContext context, SubtitleSessionState sessionState) {
+        return _buildRow(gatewayStatus, sessionState.sessionStatus);
       },
     );
   }
@@ -34,18 +49,32 @@ class DeviceStatusRow extends StatelessWidget {
     }
   }
 
-  Widget _buildRow(GatewayStatus status) {
-    final String questStatusText = _resolveQuestStatusText(status);
-    final Color questStatusColor = _resolveQuestStatusColor(status);
+  /// Kiểm tra cây widget phía trên đã cung cấp SubtitleSessionBloc hay chưa.
+  bool _hasSubtitleSessionBloc(BuildContext context) {
+    try {
+      BlocProvider.of<SubtitleSessionBloc>(context, listen: false);
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
+  Widget _buildRow(
+    GatewayStatus gatewayStatus,
+    SubtitleSessionStatus sessionStatus,
+  ) {
+    final String phoneStatusText = _resolvePhoneStatusText(sessionStatus);
+    final String questStatusText = _resolveQuestStatusText(gatewayStatus);
+    final Color questStatusColor = _resolveQuestStatusColor(gatewayStatus);
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          const Expanded(
+          Expanded(
             child: _DeviceStatusCard(
               roleLabel: 'Thiết bị xử lý',
               deviceName: AppConstants.processingDeviceName,
-              statusText: 'Sẵn sàng xử lý Offline',
+              statusText: phoneStatusText,
               statusColor: AppColors.secondary,
               icon: Icons.smartphone,
             ),
@@ -63,6 +92,20 @@ class DeviceStatusRow extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String _resolvePhoneStatusText(SubtitleSessionStatus sessionStatus) {
+    final bool isListening =
+        sessionStatus.phase == SessionPhase.listening ||
+        sessionStatus.phase == SessionPhase.reconnecting;
+    final bool isOffline =
+        sessionStatus.engineMode == TranslationEngineMode.offlineMlKit;
+    if (isListening) {
+      return isOffline
+          ? 'Đang thu âm & dịch Offline'
+          : 'Đang thu âm & dịch Cloud';
+    }
+    return isOffline ? 'Sẵn sàng xử lý Offline' : 'Sẵn sàng dịch Cloud API';
   }
 
   String _resolveQuestStatusText(GatewayStatus status) {
@@ -131,4 +174,16 @@ class _DeviceStatusCard extends StatelessWidget {
     return Row(
       children: <Widget>[
         Icon(icon, size: 18, color: statusColor),
-        const SizedBox(width: 6), // chỉnh khoảng cách giữa biểu tư
+        const SizedBox(width: 6), // chỉnh khoảng cách giữa biểu tượng và nhãn
+        Expanded(
+          child: Text(
+            roleLabel,
+            style: AppTextStyles.cardLabel,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+}
