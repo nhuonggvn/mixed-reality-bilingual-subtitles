@@ -26,6 +26,37 @@ class AppTheme {
         elevation: 0,
         centerTitle: false,
       ),
+      elevatedButtonTheme: _elevatedButtonTheme(),
+      outlinedButtonTheme: _outlinedButtonTheme(),
+    );
+  }
+
+  /// Cấu hình giao diện cho nhóm nút hành động chính nổi bật.
+  static ElevatedButtonThemeData _elevatedButtonTheme() {
+    return ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppColors.primary,
+        foregroundColor: AppColors.background,
+        textStyle: const TextStyle(
+          fontWeight: FontWeight.w700,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10), // chỉnh độ bo góc nút chính
+        ),
+      ),
+    );
+  }
+
+  /// Cấu hình giao diện cho nhóm nút viền phụ đồng bộ bảng màu tối.
+  static OutlinedButtonThemeData _outlinedButtonTheme() {
+    return OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.textPrimary,
+        side: const BorderSide(color: AppColors.border),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10), // chỉnh độ bo góc nút phụ
+        ),
+      ),
     );
   }
 }
