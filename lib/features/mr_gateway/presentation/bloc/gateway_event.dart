@@ -1,6 +1,7 @@
 ﻿import 'package:equatable/equatable.dart';
 import 'package:mr_bilingual_subtitle/core/constants/app_constants.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/gateway_status.dart';
+import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/spatial_display_config.dart';
 
 /// Lớp cơ sở cho toàn bộ sự kiện điều khiển trạm phát Gateway.
 abstract class GatewayEvent extends Equatable {
@@ -47,4 +48,50 @@ class GatewayStatusChanged extends GatewayEvent {
 
   @override
   List<Object?> get props => <Object?>[status];
+}
+
+/// Sự kiện chuyển đổi chế độ neo bảng phụ đề trong không gian 3D.
+class GatewayAnchorModeChanged extends GatewayEvent {
+  /// Chế độ neo không gian mới cần áp dụng lên kính.
+  final SpatialAnchorMode mode;
+
+  const GatewayAnchorModeChanged(this.mode);
+
+  @override
+  List<Object?> get props => <Object?>[mode];
+}
+
+/// Sự kiện yêu cầu đặt lại vị trí bảng phụ đề về ngay trước tầm nhìn kính.
+class GatewayRecenterRequested extends GatewayEvent {
+  const GatewayRecenterRequested();
+}
+
+/// Sự kiện điều chỉnh thông số hiển thị không gian 3D từ xa trên điện thoại.
+class GatewaySpatialTuningChanged extends GatewayEvent {
+  /// Tỷ lệ phóng chữ bảng phụ đề 3D mới cần áp dụng.
+  final double? fontScale;
+
+  /// Độ lệch theo trục dọc so với tầm mắt tính bằng mét.
+  final double? verticalOffsetMeters;
+
+  /// Hệ số bám mượt LERP mới cho chế độ bám hướng nhìn.
+  final double? lerpFactor;
+
+  const GatewaySpatialTuningChanged({
+    this.fontScale,
+    this.verticalOffsetMeters,
+    this.lerpFactor,
+  });
+
+  @override
+  List<Object?> get props => <Object?>[
+        fontScale,
+        verticalOffsetMeters,
+        lerpFactor,
+      ];
+}
+
+/// Sự kiện yêu cầu khôi phục cỡ chữ, độ cao và độ mượt 3D về mặc định.
+class GatewaySpatialTuningResetRequested extends GatewayEvent {
+  const GatewaySpatialTuningResetRequested();
 }

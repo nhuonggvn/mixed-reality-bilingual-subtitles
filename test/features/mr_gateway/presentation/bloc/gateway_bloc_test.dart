@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mr_bilingual_subtitle/core/constants/app_constants.dart';
 import 'package:mr_bilingual_subtitle/core/error/failures.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/gateway_status.dart';
+import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/spatial_display_config.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/subtitle_packet.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/repositories/mr_gateway_repository.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/presentation/bloc/gateway_bloc.dart';
@@ -109,6 +110,85 @@ void main() {
     expect(bloc.state.gatewayStatus.isRunning, false);
     expect(bloc.state.actionFeedback, 'Đã tắt trạm phát an toàn');
   });
+
+  test('GatewayAnchorModeChanged cập nhật anchorMode và phát cấu hình sang kính', () async {
+    bloc.add(const GatewayStartRequested());
+    await _pumpEventQueue();
+    repository.sentConfigs.clear();
+
+    bloc.add(const GatewayAnchorModeChanged(SpatialAnchorMode.worldLocked));
+    await _pumpEventQueue();
+
+    expect(bloc.state.anchorMode, SpatialAnchorMode.worldLocked);
+    expect(
+      bloc.state.actionFeedback,
+      'Đã chuyển sang chế độ Ghim không gian World-Locked',
+    );
+    expect(repository.sentConfigs.length, 1);
+    expect(repository.sentConfigs.first.mode, SpatialAnchorMode.worldLocked);
+    expect(repository.sentConfigs.first.recenter, false);
+  });
+
+  test('GatewayRecenterRequested nhắc bật trạm khi tắt và gửi lệnh khi đang chạy', () async {
+    bloc.add(const GatewayRecenterRequested());
+    await _pumpEventQueue();
+    expect(
+      bloc.state.actionFeedback,
+      'Hãy bật trạm phát trước khi đặt lại tâm nhìn',
+    );
+    expect(repository.sentConfigs, isEmpty);
+
+    bloc.add(const GatewayStartRequested());
+    await _pumpEventQueue();
+    repository.sentConfigs.clear();
+
+    bloc.add(const GatewayRecenterRequested());
+    await _pumpEventQueue();
+    expect(
+      bloc.state.actionFeedback,
+      'Đã gửi lệnh đặt lại tâm nhìn sang kính',
+    );
+    expect(repository.sentConfigs.length, 1);
+    expect(repository.sentConfigs.first.recenter, true);
+  });
+
+  test('GatewaySpatialTuningChanged cập nhật state tức thì và gửi khi đang chạy', () async {
+    bloc.add(
+      const GatewaySpatialTuningChanged(
+        fontScale: 1.25,
+        verticalOffsetMeters: -0.04,
+        lerpFactor: 0.14,
+      ),
+    );
+    await _pumpEventQueue();
+    expect(bloc.state.fontScale, 1.25);
+    expect(repository.sentConfigs, isEmpty);
+
+    bloc.add(const GatewayStartRequested());
+    await _pumpEventQueue();
+    repository.sentConfigs.clear();
+
+    bloc.add(const GatewaySpatialTuningChanged(fontScale: 1.35));
+    await _pumpEventQueue();
+    expect(repository.sentConfigs.length, 1);
+    expect(repository.sentConfigs.first.fontScale, 1.35);
+  });
+
+  test('GatewaySpatialTuningResetRequested khôi phục mặc định và phát sang kính', () async {
+    bloc.add(const GatewayStartRequested());
+    await _pumpEventQueue();
+    bloc.add(const GatewaySpatialTuningChanged(fontScale: 1.35));
+    await _pumpEventQueue();
+    repository.sentConfigs.clear();
+
+    bloc.add(const GatewaySpatialTuningResetRequested());
+    await _pumpEventQueue();
+    expect(bloc.state.fontScale, AppConstants.defaultFontScale);
+    expect(bloc.state.verticalOffsetMeters, AppConstants.defaultVerticalOffsetM);
+    expect(bloc.state.lerpFactor, AppConstants.defaultLerpFactor);
+    expect(repository.sentConfigs.length, 1);
+    expect(repository.sentConfigs.last.fontScale, AppConstants.defaultFontScale);
+  });
 }
 
 /// Chờ vòng lặp sự kiện hoàn tất các tác vụ bất đồng bộ ngắn trong kiểm thử.
@@ -122,6 +202,7 @@ class _FakeGatewayRepository implements MrGatewayRepository {
       StreamController<GatewayStatus>.broadcast();
   GatewayStatus _status = const GatewayStatus.initial();
   final List<SubtitlePacket> sentPackets = <SubtitlePacket>[];
+  final List<SpatialDisplayConfig> sentConfigs = <SpatialDisplayConfig>[];
   bool shouldFailStart = false;
   int? nextRttMs;
 
@@ -161,6 +242,11 @@ class _FakeGatewayRepository implements MrGatewayRepository {
   @override
   Future<void> broadcastSubtitle(SubtitlePacket packet) async {
     sentPackets.add(packet);
+  }
+
+  @override
+  Future<void> broadcastDisplayConfig(SpatialDisplayConfig config) async {
+    sentConfigs.add(config);
   }
 
   @override

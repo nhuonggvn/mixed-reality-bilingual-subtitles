@@ -1,7 +1,9 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:mr_bilingual_subtitle/core/constants/app_constants.dart';
 import 'package:mr_bilingual_subtitle/core/error/failures.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/gateway_status.dart';
+import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/spatial_display_config.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/subtitle_packet.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/repositories/mr_gateway_repository.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/usecases/broadcast_subtitle_usecase.dart';
@@ -68,6 +70,10 @@ class GatewayBloc extends Bloc<GatewayEvent, GatewayState> {
     on<GatewayPingRequested>(_onPingRequested);
     on<GatewayDemoSubtitleSent>(_onDemoSubtitleSent);
     on<GatewayStatusChanged>(_onStatusChanged);
+    on<GatewayAnchorModeChanged>(_onAnchorModeChanged);
+    on<GatewayRecenterRequested>(_onRecenterRequested);
+    on<GatewaySpatialTuningChanged>(_onSpatialTuningChanged);
+    on<GatewaySpatialTuningResetRequested>(_onSpatialTuningReset);
   }
 
   /// Lắng nghe luồng thay đổi trạng thái máy chủ để đồng bộ lên giao diện.
@@ -88,6 +94,9 @@ class GatewayBloc extends Bloc<GatewayEvent, GatewayState> {
     ));
     try {
       final GatewayStatus status = await _startGatewayUseCase(port: event.port);
+      await _repository.broadcastDisplayConfig(
+        _buildDisplayConfig(state.anchorMode, recenter: false),
+      );
       emit(state.copyWith(
         operationState: GatewayOperationState.running,
         gatewayStatus: status,
@@ -186,13 +195,160 @@ class GatewayBloc extends Bloc<GatewayEvent, GatewayState> {
   ) {
     final GatewayOperationState nextOperation = event.status.isRunning
         ? GatewayOperationState.running
-        : (state.operationState == GatewayOperationState.failure
+        : (event.status.errorMessage != null ||
+                state.operationState == GatewayOperationState.failure
             ? GatewayOperationState.failure
             : GatewayOperationState.idle);
     emit(state.copyWith(
       operationState: nextOperation,
       gatewayStatus: event.status,
     ));
+  }
+
+  /// Xử lý chuyển đổi chế độ bám mượt LERP hoặc ghim không gian cố định.
+  Future<void> _onAnchorModeChanged(
+    GatewayAnchorModeChanged event,
+    Emitter<GatewayState> emit,
+  ) async {
+    try {
+      final SpatialDisplayConfig config = _buildDisplayConfig(
+        event.mode,
+        recenter: false,
+      );
+      await _repository.broadcastDisplayConfig(config);
+      final String feedback = event.mode == SpatialAnchorMode.smoothLerp
+          ? 'Đã chuyển sang chế độ Bám mượt LERP'
+          : 'Đã chuyển sang chế độ Ghim không gian World-Locked';
+      emit(state.copyWith(
+        anchorMode: event.mode,
+        actionFeedback: feedback,
+      ));
+    } on ServerGatewayFailure catch (failure) {
+      emit(state.copyWith(actionFeedback: failure.message));
+    } catch (error) {
+      emit(state.copyWith(actionFeedback: 'Lỗi đổi chế độ không gian: $error'));
+    }
+  }
+
+  /// Xử lý yêu cầu đặt lại bảng phụ đề về ngay trước tầm nhìn trên kính.
+  Future<void> _onRecenterRequested(
+    GatewayRecenterRequested event,
+    Emitter<GatewayState> emit,
+  ) async {
+    if (!state.gatewayStatus.isRunning) {
+      emit(state.copyWith(
+        actionFeedback: 'Hãy bật trạm phát trước khi đặt lại tâm nhìn',
+      ));
+      return;
+    }
+    try {
+      final SpatialDisplayConfig config = _buildDisplayConfig(
+        state.anchorMode,
+        recenter: true,
+      );
+      await _repository.broadcastDisplayConfig(config);
+      emit(state.copyWith(
+        actionFeedback: 'Đã gửi lệnh đặt lại tâm nhìn sang kính',
+      ));
+    } on ServerGatewayFailure catch (failure) {
+      emit(state.copyWith(actionFeedback: failure.message));
+    } catch (error) {
+      emit(state.copyWith(actionFeedback: 'Lỗi đặt lại tâm nhìn: $error'));
+    }
+  }
+
+  /// Xử lý điều chỉnh cỡ chữ, độ cao tầm nhìn và độ mượt LERP từ xa.
+  Future<void> _onSpatialTuningChanged(
+    GatewaySpatialTuningChanged event,
+    Emitter<GatewayState> emit,
+  ) async {
+    final double nextFontScale = (event.fontScale ?? state.fontScale).clamp(
+      AppConstants.minFontScale,
+      AppConstants.maxFontScale,
+    );
+    final double nextVerticalOffset =
+        (event.verticalOffsetMeters ?? state.verticalOffsetMeters).clamp(
+          AppConstants.minVerticalOffsetM,
+          AppConstants.maxVerticalOffsetM,
+        );
+    final double nextLerpFactor = (event.lerpFactor ?? state.lerpFactor).clamp(
+      AppConstants.minLerpFactor,
+      AppConstants.maxLerpFactor,
+    );
+    emit(state.copyWith(
+      fontScale: nextFontScale,
+      verticalOffsetMeters: nextVerticalOffset,
+      lerpFactor: nextLerpFactor,
+    ));
+    await _broadcastCurrentTuningIfRunning(
+      emit,
+      fontScale: nextFontScale,
+      verticalOffsetMeters: nextVerticalOffset,
+      lerpFactor: nextLerpFactor,
+    );
+  }
+
+  /// Khôi phục các thông số hiển thị không gian 3D về giá trị mặc định.
+  Future<void> _onSpatialTuningReset(
+    GatewaySpatialTuningResetRequested event,
+    Emitter<GatewayState> emit,
+  ) async {
+    emit(state.copyWith(
+      fontScale: AppConstants.defaultFontScale,
+      verticalOffsetMeters: AppConstants.defaultVerticalOffsetM,
+      lerpFactor: AppConstants.defaultLerpFactor,
+      actionFeedback: 'Đã khôi phục cỡ chữ và vị trí mặc định',
+    ));
+    await _broadcastCurrentTuningIfRunning(
+      emit,
+      fontScale: AppConstants.defaultFontScale,
+      verticalOffsetMeters: AppConstants.defaultVerticalOffsetM,
+      lerpFactor: AppConstants.defaultLerpFactor,
+    );
+  }
+
+  /// Gửi cấu hình hiển thị hiện tại sang kính nếu trạm phát đang hoạt động.
+  Future<void> _broadcastCurrentTuningIfRunning(
+    Emitter<GatewayState> emit, {
+    required double fontScale,
+    required double verticalOffsetMeters,
+    required double lerpFactor,
+  }) async {
+    if (!state.gatewayStatus.isRunning) {
+      return;
+    }
+    try {
+      final SpatialDisplayConfig config = _buildDisplayConfig(
+        state.anchorMode,
+        recenter: false,
+        fontScale: fontScale,
+        verticalOffsetMeters: verticalOffsetMeters,
+        lerpFactor: lerpFactor,
+      );
+      await _repository.broadcastDisplayConfig(config);
+    } on ServerGatewayFailure catch (failure) {
+      emit(state.copyWith(actionFeedback: failure.message));
+    } catch (error) {
+      emit(state.copyWith(actionFeedback: 'Lỗi đồng bộ cấu hình 3D: $error'));
+    }
+  }
+
+  /// Tạo gói cấu hình hiển thị không gian 3D kèm dấu thời gian hiện tại.
+  SpatialDisplayConfig _buildDisplayConfig(
+    SpatialAnchorMode mode, {
+    required bool recenter,
+    double? fontScale,
+    double? verticalOffsetMeters,
+    double? lerpFactor,
+  }) {
+    return SpatialDisplayConfig(
+      mode: mode,
+      lerpFactor: lerpFactor ?? state.lerpFactor,
+      recenter: recenter,
+      fontScale: fontScale ?? state.fontScale,
+      verticalOffsetMeters: verticalOffsetMeters ?? state.verticalOffsetMeters,
+      sentAtEpochMs: DateTime.now().millisecondsSinceEpoch,
+    );
   }
 
   /// Xác định trạng thái sau khi tắt máy chủ nhưng vẫn giữ IP vừa phát.

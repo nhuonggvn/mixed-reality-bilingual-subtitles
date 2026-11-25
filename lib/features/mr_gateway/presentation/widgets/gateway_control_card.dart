@@ -7,6 +7,8 @@ import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/gatewa
 import 'package:mr_bilingual_subtitle/features/mr_gateway/presentation/bloc/gateway_bloc.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/presentation/bloc/gateway_event.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/presentation/bloc/gateway_state.dart';
+import 'package:mr_bilingual_subtitle/features/mr_gateway/presentation/widgets/spatial_hud_sliders.dart';
+import 'package:mr_bilingual_subtitle/features/mr_gateway/presentation/widgets/spatial_mode_selector.dart';
 
 /// Thẻ điều khiển trạm phát HTTPS / WSS và hiển thị thông số kết nối kính.
 class GatewayControlCard extends StatelessWidget {
@@ -109,6 +111,11 @@ class _GatewayUrlBox extends StatelessWidget {
   }
 
   Widget _buildUrlContent(String displayText) {
+    final List<String> extraUrls = status.isRunning
+        ? status.allHttpsUrls
+            .where((String url) => url != status.httpsUrl)
+            .toList(growable: false)
+        : const <String>[];
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -126,7 +133,18 @@ class _GatewayUrlBox extends StatelessWidget {
               ? AppTextStyles.cardValue.copyWith(color: AppColors.primary)
               : AppTextStyles.bodySecondary,
         ),
+        if (extraUrls.isNotEmpty) _buildExtraUrlsText(extraUrls),
       ],
+    );
+  }
+
+  Widget _buildExtraUrlsText(List<String> extraUrls) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6), // chỉnh khoảng cách trên danh sách địa chỉ dự phòng
+      child: Text(
+        'Địa chỉ mạng LAN khác: ${extraUrls.join(', ')}',
+        style: AppTextStyles.bodySecondary,
+      ),
     );
   }
 }
@@ -277,6 +295,13 @@ class _GatewayActionButtons extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        SpatialModeSelector(
+          activeMode: state.anchorMode,
+          disabled: isStopping,
+        ),
+        const SizedBox(height: 12), // chỉnh khoảng cách giữa cụm chọn chế độ và thanh trượt HUD
+        SpatialHudSliders(state: state, disabled: isStopping),
+        const SizedBox(height: 12), // chỉnh khoảng cách dưới thanh trượt điều chỉnh 3D
         _buildPrimaryAction(
           context,
           disabled: isStopping,
@@ -284,7 +309,17 @@ class _GatewayActionButtons extends StatelessWidget {
           label: 'Gửi Phụ Đề Thử Sang Kính',
           event: const GatewayDemoSubtitleSent(),
         ),
-        const SizedBox(height: 8), // chỉnh khoảng cách dọc giữa nút gửi thử và nút đo ping
+        const SizedBox(height: 8), // chỉnh khoảng cách dọc giữa nút gửi thử và cụm nút phụ
+        _buildServerSecondaryActions(context, isStopping),
+      ],
+    );
+  }
+
+  Widget _buildServerSecondaryActions(BuildContext context, bool isStopping) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
         _buildSecondaryAction(
           context,
           disabled: isStopping,

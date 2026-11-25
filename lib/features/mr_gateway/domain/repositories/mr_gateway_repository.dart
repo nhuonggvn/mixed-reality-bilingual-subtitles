@@ -1,5 +1,6 @@
 import 'package:mr_bilingual_subtitle/core/constants/app_constants.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/gateway_status.dart';
+import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/spatial_display_config.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/subtitle_packet.dart';
 
 /// Hợp đồng tầng Domain quản lý trạm phát HTTPS và Secure WebSocket.
@@ -20,6 +21,9 @@ abstract class MrGatewayRepository {
 
   /// Phát gói phụ đề song ngữ tới tất cả kính đang kết nối.
   Future<void> broadcastSubtitle(SubtitlePacket packet);
+
+  /// Phát cấu hình hiển thị không gian 3D tới tất cả kính đang kết nối.
+  Future<void> broadcastDisplayConfig(SpatialDisplayConfig config);
 
   /// Đo độ trễ khứ hồi RTT bằng cách gửi gói ping và chờ phản hồi pong.
   Future<int?> measurePingRtt();

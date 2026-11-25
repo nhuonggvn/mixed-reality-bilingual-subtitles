@@ -7,6 +7,7 @@ import 'package:mr_bilingual_subtitle/features/mr_gateway/data/datasources/local
 import 'package:mr_bilingual_subtitle/features/mr_gateway/data/datasources/mr_gateway_data_source.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/data/models/gateway_message_model.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/gateway_status.dart';
+import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/spatial_display_config.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/subtitle_packet.dart';
 
 void main() {
@@ -144,6 +145,72 @@ void main() {
     await _waitForClientCount(dataSource, 0);
     expect(dataSource.currentStatus.connectedClients, 0);
   });
+
+  test('Phục vụ đầy đủ bộ tệp WebXR và trang kiểm tra với mã HTTP 200', () async {
+    final GatewayStatus started = await dataSource.startServer(port: 0);
+    final HttpClient client = _createSelfSignedHttpClient(openedClients);
+    const List<String> routes = <String>[
+      '/',
+      '/mr_pose_controller.js',
+      '/mr_spatial_renderer.js',
+      '/mr_webxr_app.js',
+      '/test',
+      '/gateway_test.js',
+    ];
+    for (final String route in routes) {
+      final _HttpTestResponse res =
+          await _getHttps(client, started.port, route);
+      expect(res.statusCode, HttpStatus.ok, reason: 'Route $route thất bại');
+      expect(res.body.trim().isNotEmpty, true);
+    }
+  });
+
+  test('Offline Guarantee toàn bộ assets/webxr không chứa URL ngoài hoặc dấu ba chấm', () async {
+    final Directory webXrDir = Directory('assets/webxr');
+    expect(await webXrDir.exists(), true);
+    final List<FileSystemEntity> entities = webXrDir.listSync();
+    final List<File> files = entities.whereType<File>().toList(growable: false);
+    expect(files.length, greaterThanOrEqualTo(6));
+    final String forbiddenEllipsis = '.' * 3;
+    for (final File file in files) {
+      final String content = await file.readAsString();
+      expect(content.contains('http://'), false, reason: file.path);
+      expect(content.contains('https://'), false, reason: file.path);
+      expect(content.contains(forbiddenEllipsis), false, reason: file.path);
+    }
+  });
+
+  test('broadcastDisplayConfig gửi gói config và đồng bộ cho client mới kết nối', () async {
+    final GatewayStatus started = await dataSource.startServer(port: 0);
+    final HttpClient client = _createSelfSignedHttpClient(openedClients);
+    final WebSocket firstSocket = await _connectWebSocket(
+      client,
+      started.port,
+      openedSockets,
+    );
+    await _waitForClientCount(dataSource, 1);
+
+    final Future<GatewayMessageModel> firstFuture = _waitNextConfig(firstSocket);
+    await dataSource.broadcastDisplayConfig(
+      const SpatialDisplayConfig(
+        mode: SpatialAnchorMode.worldLocked,
+        recenter: true,
+        sentAtEpochMs: 1730000006000,
+      ),
+    );
+    final GatewayMessageModel firstDecoded = await firstFuture;
+    expect(firstDecoded.anchorMode, 'world_locked');
+    expect(firstDecoded.recenter, true);
+
+    final WebSocket secondSocket = await _connectWebSocket(
+      client,
+      started.port,
+      openedSockets,
+    );
+    final GatewayMessageModel secondDecoded = await _waitNextConfig(secondSocket);
+    expect(secondDecoded.anchorMode, 'world_locked');
+    expect(secondDecoded.recenter, false);
+  });
 }
 
 /// Tạo HttpClient bỏ qua lỗi chứng chỉ tự ký khi kiểm thử cục bộ.
@@ -196,6 +263,21 @@ Future<void> _waitForClientCount(
         (GatewayStatus status) => status.connectedClients == expectedCount,
       )
       .timeout(const Duration(seconds: 3));
+}
+
+/// Lắng nghe và giải mã gói tin config đầu tiên nhận được trên một WebSocket.
+Future<GatewayMessageModel> _waitNextConfig(WebSocket socket) async {
+  final Completer<String> completer = Completer<String>();
+  socket.listen((dynamic data) {
+    if (data is String &&
+        data.contains('"type":"config"') &&
+        !completer.isCompleted) {
+      completer.complete(data);
+    }
+  });
+  final String raw =
+      await completer.future.timeout(const Duration(seconds: 3));
+  return GatewayMessageModel.fromJsonString(raw);
 }
 
 /// Kết quả phản hồi HTTP gọn nhẹ dùng trong bài kiểm thử.

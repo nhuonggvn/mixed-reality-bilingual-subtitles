@@ -9,6 +9,9 @@ class GatewayStatus extends Equatable {
   /// Địa chỉ IP nội bộ của thiết bị phát dùng để hiển thị mã kết nối.
   final String hostIp;
 
+  /// Danh sách tất cả các địa chỉ IP hợp lệ đang mở trên thiết bị phát.
+  final List<String> candidateIps;
+
   /// Cổng mạng đang lắng nghe kết nối từ kính thực tế hỗn hợp.
   final int port;
 
@@ -24,6 +27,7 @@ class GatewayStatus extends Equatable {
   const GatewayStatus({
     required this.isRunning,
     required this.hostIp,
+    this.candidateIps = const <String>[],
     required this.port,
     required this.connectedClients,
     this.lastRttMs,
@@ -34,6 +38,7 @@ class GatewayStatus extends Equatable {
   const GatewayStatus.initial()
       : isRunning = false,
         hostIp = '127.0.0.1',
+        candidateIps = const <String>[],
         port = AppConstants.defaultGatewayPort,
         connectedClients = 0,
         lastRttMs = null,
@@ -41,6 +46,13 @@ class GatewayStatus extends Equatable {
 
   /// Đường dẫn HTTPS để kính truy cập giao diện WebXR.
   String get httpsUrl => 'https://$hostIp:$port';
+
+  /// Danh sách toàn bộ đường dẫn HTTPS dự phòng theo từng card mạng khả dụng.
+  List<String> get allHttpsUrls => candidateIps.isEmpty
+      ? <String>[httpsUrl]
+      : candidateIps
+          .map((String ip) => 'https://$ip:$port')
+          .toList(growable: false);
 
   /// Đường dẫn Secure WebSocket để kính nhận luồng phụ đề.
   String get wssUrl => 'wss://$hostIp:$port/ws';
@@ -53,6 +65,7 @@ class GatewayStatus extends Equatable {
   GatewayStatus copyWith({
     bool? isRunning,
     String? hostIp,
+    List<String>? candidateIps,
     int? port,
     int? connectedClients,
     int? lastRttMs,
@@ -63,6 +76,7 @@ class GatewayStatus extends Equatable {
     return GatewayStatus(
       isRunning: isRunning ?? this.isRunning,
       hostIp: hostIp ?? this.hostIp,
+      candidateIps: candidateIps ?? this.candidateIps,
       port: port ?? this.port,
       connectedClients: connectedClients ?? this.connectedClients,
       lastRttMs: clearLastRtt ? null : (lastRttMs ?? this.lastRttMs),
@@ -75,6 +89,7 @@ class GatewayStatus extends Equatable {
   List<Object?> get props => <Object?>[
         isRunning,
         hostIp,
+        candidateIps,
         port,
         connectedClients,
         lastRttMs,

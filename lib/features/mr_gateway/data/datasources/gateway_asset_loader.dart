@@ -2,6 +2,36 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:mr_bilingual_subtitle/core/constants/app_constants.dart';
 
+/// Tập hợp toàn bộ mã nguồn HTML và JS tĩnh phục vụ giao diện WebXR và kiểm thử.
+class WebXrBundleAssets {
+  /// Mã HTML giao diện WebXR Passthrough và 3D Preview.
+  final String indexHtml;
+
+  /// Mã JS điều khiển vị trí và chế độ neo không gian 3D.
+  final String poseControllerJs;
+
+  /// Mã JS dựng khung hình WebGL và WebXR Passthrough.
+  final String spatialRendererJs;
+
+  /// Mã JS điều phối kết nối WebSocket và tương tác người dùng.
+  final String webXrAppJs;
+
+  /// Mã HTML trang kiểm tra kết nối phiên bản cũ.
+  final String legacyTestHtml;
+
+  /// Mã JS trang kiểm tra kết nối phiên bản cũ.
+  final String legacyTestJs;
+
+  const WebXrBundleAssets({
+    required this.indexHtml,
+    required this.poseControllerJs,
+    required this.spatialRendererJs,
+    required this.webXrAppJs,
+    required this.legacyTestHtml,
+    required this.legacyTestJs,
+  });
+}
+
 /// Bộ nạp chứng chỉ bảo mật và tài nguyên trang web tĩnh cho trạm phát Gateway.
 class GatewayAssetLoader {
   /// Cờ chọn đọc trực tiếp từ hệ thống tệp khi chạy kiểm thử đơn vị.
@@ -22,6 +52,26 @@ class GatewayAssetLoader {
     context.useCertificateChainBytes(certBytes);
     context.usePrivateKeyBytes(keyBytes);
     return context;
+  }
+
+  /// Nạp toàn bộ 6 tệp giao diện WebXR và trang kiểm thử vào bộ nhớ đệm.
+  Future<WebXrBundleAssets> loadWebXrBundle() async {
+    final List<String> files = await Future.wait<String>(<Future<String>>[
+      _loadString(AppConstants.webXrIndexHtmlPath),
+      _loadString(AppConstants.webXrPoseJsPath),
+      _loadString(AppConstants.webXrRendererJsPath),
+      _loadString(AppConstants.webXrAppJsPath),
+      loadTestHtml(),
+      loadTestJs(),
+    ]);
+    return WebXrBundleAssets(
+      indexHtml: files[0],
+      poseControllerJs: files[1],
+      spatialRendererJs: files[2],
+      webXrAppJs: files[3],
+      legacyTestHtml: files[4],
+      legacyTestJs: files[5],
+    );
   }
 
   /// Nạp nội dung trang HTML kiểm tra kết nối WebSocket và WebXR.

@@ -52,5 +52,21 @@ void main() {
       expect(await emptyResolver.resolveHotspotOrLanIp(), '127.0.0.1');
       expect(await errorResolver.resolveHotspotOrLanIp(), '127.0.0.1');
     });
+
+    test('resolveAllCandidateIps lọc card ảo và ưu tiên Hotspot trước LAN', () async {
+      final LocalIpResolver resolver = LocalIpResolver(
+        entriesProvider: () async => const <NetworkAddressEntry>[
+          NetworkAddressEntry(interfaceName: 'vgate0', ipv4Address: '10.255.0.1'),
+          NetworkAddressEntry(interfaceName: 'tun0', ipv4Address: '10.8.0.2'),
+          NetworkAddressEntry(interfaceName: 'rmnet_data2', ipv4Address: '10.12.34.56'),
+          NetworkAddressEntry(interfaceName: 'radmin0', ipv4Address: '26.10.20.30'),
+          NetworkAddressEntry(interfaceName: 'wlan0', ipv4Address: '192.168.1.159'),
+          NetworkAddressEntry(interfaceName: 'wlan1', ipv4Address: '10.182.247.186'),
+        ],
+      );
+
+      final List<String> candidates = await resolver.resolveAllCandidateIps();
+      expect(candidates, <String>['10.182.247.186', '192.168.1.159']);
+    });
   });
 }

@@ -25,24 +25,69 @@ class LocalIpResolver {
 
   const LocalIpResolver({this.entriesProvider});
 
-  /// Trả về IP điểm phát Wi-Fi nếu có, tiếp theo là IP LAN nội bộ hoặc localhost.
-  Future<String> resolveHotspotOrLanIp() async {
+  /// Trả về danh sách IP ưu tiên từ Hotspot trước rồi tới LAN nội bộ.
+  Future<List<String>> resolveAllCandidateIps() async {
     try {
       final List<NetworkAddressEntry> entries = await _loadEntries();
-      for (final NetworkAddressEntry entry in entries) {
-        if (_isHotspotCandidate(entry)) {
-          return entry.ipv4Address;
-        }
-      }
-      for (final NetworkAddressEntry entry in entries) {
-        if (_isPrivateLanIp(entry.ipv4Address)) {
-          return entry.ipv4Address;
-        }
-      }
-      return '127.0.0.1';
+      final List<NetworkAddressEntry> validEntries = entries
+          .where((NetworkAddressEntry e) =>
+              !_isIgnoredVirtualInterface(e.interfaceName))
+          .toList(growable: false);
+      final List<String> orderedIps = _collectCandidateIps(validEntries);
+      return orderedIps.isEmpty ? <String>['127.0.0.1'] : orderedIps;
     } catch (_) {
-      return '127.0.0.1';
+      return <String>['127.0.0.1'];
     }
+  }
+
+  /// Trả về IP điểm phát Wi-Fi nếu có, tiếp theo là IP LAN nội bộ hoặc localhost.
+  Future<String> resolveHotspotOrLanIp() async {
+    final List<String> candidates = await resolveAllCandidateIps();
+    return candidates.first;
+  }
+
+  /// Thu thập IP theo thứ tự ưu tiên Hotspot trước, LAN sau và loại bỏ trùng lặp.
+  List<String> _collectCandidateIps(List<NetworkAddressEntry> entries) {
+    final Set<String> seen = <String>{};
+    final List<String> result = <String>[];
+    for (final NetworkAddressEntry entry in entries) {
+      if (_isHotspotCandidate(entry) && seen.add(entry.ipv4Address)) {
+        result.add(entry.ipv4Address);
+      }
+    }
+    for (final NetworkAddressEntry entry in entries) {
+      if (_isPrivateLanIp(entry.ipv4Address) && seen.add(entry.ipv4Address)) {
+        result.add(entry.ipv4Address);
+      }
+    }
+    return result;
+  }
+
+  /// Loại bỏ các giao diện mạng ảo, VPN hoặc dữ liệu di động không dùng cho LAN.
+  bool _isIgnoredVirtualInterface(String interfaceName) {
+    final String lower = interfaceName.toLowerCase().trim();
+    if (lower == 'lo') {
+      return true;
+    }
+    const List<String> ignoredTokens = <String>[
+      'vgate',
+      'rmnet',
+      'ccmni',
+      'tun',
+      'tap',
+      'ppp',
+      'radmin',
+      'tailscale',
+      'docker',
+      'vethernet',
+      'loopback',
+    ];
+    for (final String token in ignoredTokens) {
+      if (lower.contains(token)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Đọc danh sách giao diện IPv4 không tính loopback từ thiết bị hoặc mock.

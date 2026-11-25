@@ -6,6 +6,7 @@ import 'package:mr_bilingual_subtitle/features/mr_gateway/data/datasources/gatew
 import 'package:mr_bilingual_subtitle/features/mr_gateway/data/datasources/local_ip_resolver.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/data/models/gateway_message_model.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/gateway_status.dart';
+import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/spatial_display_config.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/subtitle_packet.dart';
 
 /// Nguồn dữ liệu vận hành máy chủ HTTPS và Secure WebSocket nội bộ trên điện thoại.
@@ -20,8 +21,8 @@ class MrGatewayDataSource {
   Timer? _heartbeatTimer;
   Completer<int?>? _pendingPingCompleter;
   int _pingCounter = 0;
-  String _cachedHtml = '';
-  String _cachedJs = '';
+  WebXrBundleAssets? _cachedWebAssets;
+  SpatialDisplayConfig? _lastDisplayConfig;
   bool _isDisposed = false;
 
   MrGatewayDataSource({
@@ -53,10 +54,15 @@ class MrGatewayDataSource {
         securityContext,
         shared: false,
       );
-      final String hostIp = await _ipResolver.resolveHotspotOrLanIp();
+      final List<String> candidateIps =
+          await _ipResolver.resolveAllCandidateIps();
       _server!.listen(_handleHttpRequest, onError: _handleServerError);
       _startHeartbeatTimer();
-      _emitRunningStatus(hostIp: hostIp, port: _server!.port);
+      _emitRunningStatus(
+        hostIp: candidateIps.first,
+        candidateIps: candidateIps,
+        port: _server!.port,
+      );
       return _currentStatus;
     } catch (error) {
       _emitErrorStatus('Không thể khởi động trạm phát HTTPS: $error');
@@ -71,6 +77,17 @@ class MrGatewayDataSource {
     }
     final String payload =
         GatewayMessageModel.fromSubtitlePacket(packet).toJsonString();
+    _sendToAllOpenClients(payload);
+  }
+
+  /// Phát cấu hình hiển thị không gian 3D tới toàn bộ kính đang kết nối.
+  Future<void> broadcastDisplayConfig(SpatialDisplayConfig config) async {
+    _lastDisplayConfig = config;
+    if (_clients.isEmpty) {
+      return;
+    }
+    final String payload =
+        GatewayMessageModel.fromDisplayConfig(config).toJsonString();
     _sendToAllOpenClients(payload);
   }
 
@@ -116,6 +133,7 @@ class MrGatewayDataSource {
     _emitStatus(
       _currentStatus.copyWith(
         isRunning: false,
+        candidateIps: const <String>[],
         connectedClients: 0,
         clearLastRtt: true,
       ),
@@ -134,18 +152,22 @@ class MrGatewayDataSource {
     }
   }
 
-  /// Nạp trước mã HTML và JS vào bộ nhớ đệm để phục vụ tức thời.
+  /// Nạp trước toàn bộ tệp giao diện WebXR và trang kiểm thử vào bộ nhớ đệm.
   Future<void> _loadWebAssets() async {
-    _cachedHtml = await _assetLoader.loadTestHtml();
-    _cachedJs = await _assetLoader.loadTestJs();
+    _cachedWebAssets = await _assetLoader.loadWebXrBundle();
   }
 
-  /// Phát trạng thái đang chạy với địa chỉ IP và cổng lắng nghe thực tế.
-  void _emitRunningStatus({required String hostIp, required int port}) {
+  /// Phát trạng thái đang chạy với địa chỉ IP chính, danh sách IP và cổng thực tế.
+  void _emitRunningStatus({
+    required String hostIp,
+    required List<String> candidateIps,
+    required int port,
+  }) {
     _emitStatus(
       _currentStatus.copyWith(
         isRunning: true,
         hostIp: hostIp,
+        candidateIps: candidateIps,
         port: port,
         connectedClients: _clients.length,
         clearErrorMessage: true,
@@ -209,23 +231,15 @@ class MrGatewayDataSource {
     );
   }
 
-  /// Phục vụ các tuyến trang web kiểm tra HTML, JavaScript hoặc trả lỗi 404.
+  /// Phục vụ các tuyến trang web WebXR, trang kiểm tra cũ hoặc trả lỗi 404.
   Future<void> _handleStaticRoute(HttpRequest request, String path) async {
-    if (path == '/gateway_test.js') {
+    final (ContentType, String)? matched = _resolveStaticRoute(path);
+    if (matched != null) {
       await _sendTextResponse(
         request.response,
         HttpStatus.ok,
-        ContentType('application', 'javascript', charset: 'utf-8'),
-        _cachedJs,
-      );
-      return;
-    }
-    if (path == '/' || path == '/index.html' || path == '/test') {
-      await _sendTextResponse(
-        request.response,
-        HttpStatus.ok,
-        ContentType.html,
-        _cachedHtml,
+        matched.$1,
+        matched.$2,
       );
       return;
     }
@@ -235,6 +249,34 @@ class MrGatewayDataSource {
       ContentType.text,
       'Không tìm thấy tài nguyên yêu cầu',
     );
+  }
+
+  /// Ánh xạ đường dẫn HTTP sang cặp kiểu nội dung và chuỗi tài nguyên tương ứng.
+  (ContentType, String)? _resolveStaticRoute(String path) {
+    final WebXrBundleAssets? assets = _cachedWebAssets;
+    if (assets == null) {
+      return null;
+    }
+    final ContentType jsType =
+        ContentType('application', 'javascript', charset: 'utf-8');
+    switch (path) {
+      case '/':
+      case '/index.html':
+      case '/webxr':
+        return (ContentType.html, assets.indexHtml);
+      case '/mr_pose_controller.js':
+        return (jsType, assets.poseControllerJs);
+      case '/mr_spatial_renderer.js':
+        return (jsType, assets.spatialRendererJs);
+      case '/mr_webxr_app.js':
+        return (jsType, assets.webXrAppJs);
+      case '/test':
+        return (ContentType.html, assets.legacyTestHtml);
+      case '/gateway_test.js':
+        return (jsType, assets.legacyTestJs);
+      default:
+        return null;
+    }
   }
 
   /// Ghi phản hồi văn bản kèm mã trạng thái và đóng luồng HTTP.
@@ -261,12 +303,25 @@ class MrGatewayDataSource {
         clearErrorMessage: true,
       ),
     );
+    _sendInitialConfigTo(socket);
     socket.listen(
       (dynamic data) => _handleSocketData(socket, data),
       onDone: () => _removeClient(socket),
       onError: (Object _) => _removeClient(socket),
       cancelOnError: true,
     );
+  }
+
+  /// Gửi cấu hình không gian hiện hành cho kính mới kết nối với recenter bằng false.
+  void _sendInitialConfigTo(WebSocket socket) {
+    final SpatialDisplayConfig? config = _lastDisplayConfig;
+    if (config == null) {
+      return;
+    }
+    final SpatialDisplayConfig syncConfig = config.copyWith(recenter: false);
+    final String payload =
+        GatewayMessageModel.fromDisplayConfig(syncConfig).toJsonString();
+    _sendToSocket(socket, payload);
   }
 
   /// Phân tích gói tin JSON đến từ kính để phản hồi ping hoặc ghi nhận RTT.

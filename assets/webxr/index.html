@@ -1,0 +1,319 @@
+﻿<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>MR Phụ Đề Song Ngữ - WebXR Passthrough</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-page: #0F172A;
+      --bg-card: #1E293B;
+      --bg-sub: #0B1220;
+      --border: #334155;
+      --text-main: #F8FAFC;
+      --text-muted: #94A3B8;
+      --cyan: #38BDF8;
+      --emerald: #34D399;
+      --amber: #FBBF24;
+      --rose: #FB7185;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.45;
+      padding: 16px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+
+    .header-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    h1 {
+      font-size: 1.35rem;
+      font-weight: 700;
+    }
+
+    .subtitle-desc {
+      font-size: 0.875rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .section-title {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    #mr-canvas {
+      width: 100%;
+      height: 360px; /* chỉnh chiều cao khung 3D Preview */
+      display: block;
+      background-color: var(--bg-sub);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #mr-canvas:active {
+      cursor: grabbing;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    button,
+    select {
+      min-height: 40px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background-color: var(--bg-sub);
+      color: var(--text-main);
+      font-size: 0.9rem;
+      font-weight: 600;
+      padding: 8px 14px;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background-color: var(--cyan);
+      border-color: var(--cyan);
+      color: #0F172A;
+    }
+
+    .btn-toggle.active {
+      background-color: rgba(56, 189, 248, 0.2);
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+
+    .sliders-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .slider-box {
+      background-color: var(--bg-sub);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .slider-header strong {
+      color: var(--cyan);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--cyan);
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 10px;
+    }
+
+    .metric-box {
+      background-color: var(--bg-sub);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .metric-label {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .metric-value {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--cyan);
+      word-break: break-word;
+    }
+
+    .status-connected {
+      color: var(--emerald);
+    }
+
+    .status-connecting {
+      color: var(--amber);
+    }
+
+    .status-disconnected {
+      color: var(--rose);
+    }
+
+    .subtitle-stage {
+      background-color: var(--bg-sub);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .source-line {
+      font-size: 1rem;
+      color: var(--text-muted);
+    }
+
+    .translated-line {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--emerald);
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <section class="card header-row">
+      <div>
+        <h1>Trạm Hiển Thị Phụ Đề MR WebXR</h1>
+        <p class="subtitle-desc">
+          Chế độ Passthrough immersive-ar cho Meta Quest 3 và 3D Preview WebGL chạy hoàn toàn nội bộ.
+        </p>
+      </div>
+      <button id="btn-enter-xr" type="button" class="btn-primary">
+        Bật Thực Tế Hỗn Hợp WebXR Passthrough
+      </button>
+    </section>
+
+    <section class="card" aria-label="3D Preview và kiểm thử không gian">
+      <div class="section-title">3D Preview &amp; Kiểm thử Không gian (kéo chuột để xoay đầu)</div>
+      <canvas id="mr-canvas"></canvas>
+
+      <div class="controls-row">
+        <button id="btn-mode-lerp" type="button" class="btn-toggle active">Bám mượt LERP</button>
+        <button id="btn-mode-world" type="button" class="btn-toggle">Ghim không gian</button>
+        <button id="btn-recenter" type="button">Đặt lại tâm nhìn</button>
+        <button id="btn-auto-pan" type="button" class="btn-toggle">Xoay đầu tự động</button>
+        <select id="select-lerp" aria-label="Hệ số bám mượt LERP">
+          <option value="0.04">LERP 0.04 (Rất mượt)</option>
+          <option value="0.08" selected>LERP 0.08 (Mặc định)</option>
+          <option value="0.15">LERP 0.15 (Nhanh)</option>
+          <option value="0.25">LERP 0.25 (Tức thời)</option>
+        </select>
+      </div>
+
+      <div class="sliders-grid">
+        <div class="slider-box">
+          <div class="slider-header">
+            <span>Góc xoay ngang (Yaw)</span>
+            <strong id="yaw-value">0 độ</strong>
+          </div>
+          <input id="slider-yaw" type="range" min="-75" max="75" value="0">
+        </div>
+        <div class="slider-box">
+          <div class="slider-header">
+            <span>Góc ngẩng dọc (Pitch)</span>
+            <strong id="pitch-value">0 độ</strong>
+          </div>
+          <input id="slider-pitch" type="range" min="-35" max="35" value="0">
+        </div>
+      </div>
+    </section>
+
+    <section class="card metrics-grid" aria-label="Thông số kết nối">
+      <div class="metric-box">
+        <div class="metric-label">Secure WebSocket</div>
+        <div id="ws-status" class="metric-value status-connecting">Đang khởi tạo</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Độ trễ RTT</div>
+        <div id="rtt-value" class="metric-value">-- ms</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Tốc độ khung hình</div>
+        <div id="fps-value" class="metric-value">0 FPS</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Số gói phụ đề</div>
+        <div id="packet-count" class="metric-value">0</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">WebXR immersive-ar</div>
+        <div id="webxr-support" class="metric-value">Đang kiểm tra</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Chế độ neo hiện tại</div>
+        <div id="active-mode" class="metric-value">Bám mượt LERP</div>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Đối chiếu phụ đề 2D">
+      <div class="section-title">Đối chiếu phụ đề 2D trực tiếp</div>
+      <div class="subtitle-stage">
+        <p id="source-text" class="source-line">Đang chờ phụ đề gốc từ điện thoại</p>
+        <p id="translated-text" class="translated-line">Đang chờ bản dịch tiếng Việt</p>
+      </div>
+      <div class="controls-row">
+        <button id="btn-reconnect" type="button" class="btn-primary">Kết nối lại</button>
+        <button id="btn-ping" type="button">Gửi Ping Kiểm Tra</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="/mr_pose_controller.js"></script>
+  <script src="/mr_spatial_renderer.js"></script>
+  <script src="/mr_webxr_app.js"></script>
+</body>
+</html>
+

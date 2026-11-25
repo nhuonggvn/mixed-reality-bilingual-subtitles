@@ -2,6 +2,7 @@
 import 'package:mr_bilingual_subtitle/core/error/failures.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/data/datasources/mr_gateway_data_source.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/gateway_status.dart';
+import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/spatial_display_config.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/entities/subtitle_packet.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/repositories/mr_gateway_repository.dart';
 
@@ -54,6 +55,19 @@ class MrGatewayRepositoryImpl implements MrGatewayRepository {
       rethrow;
     } catch (error) {
       throw ServerGatewayFailure('Lỗi phát gói phụ đề qua Gateway: $error');
+    }
+  }
+
+  @override
+  Future<void> broadcastDisplayConfig(SpatialDisplayConfig config) async {
+    try {
+      await _dataSource.broadcastDisplayConfig(config);
+    } on ServerGatewayFailure {
+      rethrow;
+    } catch (error) {
+      throw ServerGatewayFailure(
+        'Lỗi phát cấu hình không gian 3D qua Gateway: $error',
+      );
     }
   }
 
