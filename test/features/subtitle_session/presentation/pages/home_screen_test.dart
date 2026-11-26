@@ -124,6 +124,30 @@ void main() {
     expect(find.text('Chế độ đối chứng: Dịch qua Cloud REST API'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Nhấn nút Thực nghiệm QA mở QaBenchmarkScreen không tràn trên 320dp cỡ chữ 1.6x', (
+    WidgetTester tester,
+  ) async {
+    final _FakeHomeGatewayRepository fakeRepo = _FakeHomeGatewayRepository();
+    final _FakeHomeSubtitleSessionRepository fakeSessionRepo =
+        _FakeHomeSubtitleSessionRepository();
+    await _pumpHomeScreen(
+      tester,
+      repository: fakeRepo,
+      sessionRepository: fakeSessionRepo,
+      surfaceSize: const Size(320, 640), // mô phỏng màn hình điện thoại nhỏ nhất
+      textScaleFactor: 1.6, // mô phỏng cỡ chữ phóng đại hệ thống
+    );
+
+    final Finder qaButton = find.byTooltip('Thực nghiệm QA');
+    expect(qaButton, findsOneWidget);
+    await tester.tap(qaButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Thực nghiệm QA'), findsOneWidget);
+    expect(find.text('Chạy Đánh Giá 12 Câu Chuẩn'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 /// Kiểm tra bấm nút bắt đầu nghe, phát câu nói giả lập và xác minh khung xem trước.

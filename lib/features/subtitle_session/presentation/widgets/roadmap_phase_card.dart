@@ -17,12 +17,12 @@ class RoadmapPhaseCard extends StatelessWidget {
           _buildHeader(),
           const SizedBox(height: 10), // chỉnh khoảng cách dưới tiêu đề tiến độ
           const Text(
-            'Giai đoạn 4 hoàn tất: Đã hoàn thiện lưu trữ lịch sử SQLite, điều khiển hiển thị WebXR từ xa và công tắc đối chứng Cloud REST API.',
+            'Giai đoạn 5 sẵn sàng: Đã hoàn thiện bộ công cụ thực nghiệm QA đo độ trễ 5 chặng, BLEU, WER và script đo thiết bị qua ADB.',
             style: AppTextStyles.bodySecondary,
           ),
           const SizedBox(height: 8), // chỉnh khoảng cách giữa hai dòng mô tả tiến độ
           const Text(
-            'Bước tiếp theo (Giai đoạn 5): Thực nghiệm đo đạc QA toàn hệ thống và hoàn thiện Báo cáo đồ án tốt nghiệp.',
+            'Bước tiếp theo: Thu thập số liệu thực nghiệm 30 phút trên OnePlus Ace 3V với Meta Quest 3 và hoàn thiện bảo vệ đồ án tốt nghiệp.',
             style: AppTextStyles.bodySecondary,
           ),
         ],

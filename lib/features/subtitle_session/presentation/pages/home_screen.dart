@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mr_bilingual_subtitle/core/constants/app_constants.dart';
@@ -12,6 +14,11 @@ import 'package:mr_bilingual_subtitle/features/mr_gateway/data/repositories/mr_g
 import 'package:mr_bilingual_subtitle/features/mr_gateway/domain/repositories/mr_gateway_repository.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/presentation/bloc/gateway_bloc.dart';
 import 'package:mr_bilingual_subtitle/features/mr_gateway/presentation/widgets/gateway_control_card.dart';
+import 'package:mr_bilingual_subtitle/features/qa_benchmark/data/repositories/qa_benchmark_repository_impl.dart';
+import 'package:mr_bilingual_subtitle/features/qa_benchmark/domain/repositories/qa_benchmark_repository.dart';
+import 'package:mr_bilingual_subtitle/features/qa_benchmark/domain/usecases/run_qa_benchmark_usecase.dart';
+import 'package:mr_bilingual_subtitle/features/qa_benchmark/presentation/bloc/qa_benchmark_bloc.dart';
+import 'package:mr_bilingual_subtitle/features/qa_benchmark/presentation/pages/qa_benchmark_screen.dart';
 import 'package:mr_bilingual_subtitle/features/subtitle_session/data/repositories/subtitle_session_repository_impl.dart';
 import 'package:mr_bilingual_subtitle/features/subtitle_session/domain/repositories/subtitle_session_repository.dart';
 import 'package:mr_bilingual_subtitle/features/subtitle_session/presentation/bloc/subtitle_session_bloc.dart';
@@ -31,11 +38,15 @@ class HomeScreen extends StatelessWidget {
   /// Kho lưu trữ lịch sử tùy chọn phục vụ tiêm phụ thuộc khi kiểm thử.
   final HistoryRepository? historyRepository;
 
+  /// Kho lưu trữ thực nghiệm QA tùy chọn phục vụ tiêm phụ thuộc khi kiểm thử.
+  final QaBenchmarkRepository? qaBenchmarkRepository;
+
   const HomeScreen({
     super.key,
     this.gatewayRepository,
     this.subtitleSessionRepository,
     this.historyRepository,
+    this.qaBenchmarkRepository,
   });
 
   @override
@@ -44,13 +55,20 @@ class HomeScreen extends StatelessWidget {
       appBar: _buildAppBar(),
       body: _buildScrollBody(),
     );
-    final bool hasAllBlocs = _hasGatewayBloc(context) &&
-        _hasSubtitleSessionBloc(context) &&
-        _hasHistoryBloc(context);
+    final bool hasAllBlocs = _hasBloc<GatewayBloc>(context) &&
+        _hasBloc<SubtitleSessionBloc>(context) &&
+        _hasBloc<HistoryBloc>(context) &&
+        _hasBloc<QaBenchmarkBloc>(context);
     if (hasAllBlocs) {
       return scaffold;
     }
-    return _wrapWithBlocProviders(scaffold);
+    return _HomeScreenFallbackScope(
+      gatewayRepository: gatewayRepository,
+      subtitleSessionRepository: subtitleSessionRepository,
+      historyRepository: historyRepository,
+      qaBenchmarkRepository: qaBenchmarkRepository,
+      child: scaffold,
+    );
   }
 
   CustomAppBar _buildAppBar() {
@@ -60,75 +78,26 @@ class HomeScreen extends StatelessWidget {
       actions: <Widget>[
         Builder(
           builder: (BuildContext innerContext) => IconButton(
+            tooltip: 'Thực nghiệm QA',
+            icon: const Icon(Icons.analytics_outlined),
+            onPressed: () => _openQaBenchmarkScreen(innerContext),
+          ),
+        ),
+        Builder(
+          builder: (BuildContext innerContext) => IconButton(
             tooltip: 'Lịch sử hội thoại',
             icon: const Icon(Icons.history_rounded),
             onPressed: () => _openHistoryScreen(innerContext),
           ),
         ),
-        Builder(
-          builder: (BuildContext innerContext) => IconButton(
-            tooltip: 'Thông tin kiến trúc',
-            icon: const Icon(Icons.info_outline),
-            onPressed: () => _showPhaseNotice(innerContext),
-          ),
-        ),
       ],
     );
   }
 
-  Widget _wrapWithBlocProviders(Widget child) {
-    final MrGatewayRepository sharedGatewayRepo =
-        gatewayRepository ?? MrGatewayRepositoryImpl.createDefault();
-    final SubtitleSessionRepository sessionRepo =
-        subtitleSessionRepository ??
-        SubtitleSessionRepositoryImpl.createDefault();
-    final HistoryRepository sharedHistoryRepo =
-        historyRepository ?? HistoryRepositoryImpl.createDefault();
-    return MultiBlocProvider(
-      providers: <BlocProvider<dynamic>>[
-        BlocProvider<GatewayBloc>(
-          create: (_) => GatewayBloc(repository: sharedGatewayRepo),
-        ),
-        BlocProvider<SubtitleSessionBloc>(
-          create: (_) => SubtitleSessionBloc(
-            sessionRepository: sessionRepo,
-            gatewayRepository: sharedGatewayRepo,
-            historyRepository: sharedHistoryRepo,
-          ),
-        ),
-        BlocProvider<HistoryBloc>(
-          create: (_) => HistoryBloc(repository: sharedHistoryRepo)
-            ..add(const HistoryLoadRequested()),
-        ),
-      ],
-      child: child,
-    );
-  }
-
-  /// Kiểm tra cây widget phía trên đã cung cấp sẵn GatewayBloc hay chưa.
-  bool _hasGatewayBloc(BuildContext context) {
+  /// Kiểm tra cây widget phía trên đã cung cấp sẵn BLoC kiểu T hay chưa.
+  bool _hasBloc<T extends StateStreamableSource<Object?>>(BuildContext context) {
     try {
-      BlocProvider.of<GatewayBloc>(context, listen: false);
-      return true;
-    } on Object {
-      return false;
-    }
-  }
-
-  /// Kiểm tra cây widget phía trên đã cung cấp sẵn SubtitleSessionBloc hay chưa.
-  bool _hasSubtitleSessionBloc(BuildContext context) {
-    try {
-      BlocProvider.of<SubtitleSessionBloc>(context, listen: false);
-      return true;
-    } on Object {
-      return false;
-    }
-  }
-
-  /// Kiểm tra cây widget phía trên đã cung cấp sẵn HistoryBloc hay chưa.
-  bool _hasHistoryBloc(BuildContext context) {
-    try {
-      BlocProvider.of<HistoryBloc>(context, listen: false);
+      BlocProvider.of<T>(context, listen: false);
       return true;
     } on Object {
       return false;
@@ -163,6 +132,18 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
+  void _openQaBenchmarkScreen(BuildContext context) {
+    final QaBenchmarkBloc qaBloc = context.read<QaBenchmarkBloc>();
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => BlocProvider<QaBenchmarkBloc>.value(
+          value: qaBloc,
+          child: const QaBenchmarkScreen(),
+        ),
+      ),
+    );
+  }
+
   void _openHistoryScreen(BuildContext context) {
     final HistoryBloc historyBloc = context.read<HistoryBloc>();
     Navigator.of(context).push<void>(
@@ -174,14 +155,116 @@ class HomeScreen extends StatelessWidget {
       ),
     );
   }
+}
 
-  void _showPhaseNotice(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Kiến trúc Clean Architecture kết hợp WebXR, SQLite và đối chứng Cloud.',
+/// Phạm vi dự phòng khởi tạo đúng một lần các kho lưu trữ và BLoC khi test HomeScreen độc lập.
+class _HomeScreenFallbackScope extends StatefulWidget {
+  final MrGatewayRepository? gatewayRepository;
+  final SubtitleSessionRepository? subtitleSessionRepository;
+  final HistoryRepository? historyRepository;
+  final QaBenchmarkRepository? qaBenchmarkRepository;
+  final Widget child;
+
+  const _HomeScreenFallbackScope({
+    required this.gatewayRepository,
+    required this.subtitleSessionRepository,
+    required this.historyRepository,
+    required this.qaBenchmarkRepository,
+    required this.child,
+  });
+
+  @override
+  State<_HomeScreenFallbackScope> createState() =>
+      _HomeScreenFallbackScopeState();
+}
+
+class _HomeScreenFallbackScopeState extends State<_HomeScreenFallbackScope> {
+  MrGatewayRepository? _ownedGatewayRepo;
+  SubtitleSessionRepository? _ownedSessionRepo;
+  HistoryRepository? _ownedHistoryRepo;
+  SubtitleSessionRepository? _ownedBenchmarkSessionRepo;
+
+  late final MrGatewayRepository _gatewayRepo;
+  late final SubtitleSessionRepository _sessionRepo;
+  late final HistoryRepository _historyRepo;
+  late final QaBenchmarkRepository _qaRepo;
+
+  @override
+  void initState() {
+    super.initState();
+    _initRepositories();
+  }
+
+  void _initRepositories() {
+    _ownedGatewayRepo = widget.gatewayRepository == null
+        ? MrGatewayRepositoryImpl.createDefault()
+        : null;
+    _ownedSessionRepo = widget.subtitleSessionRepository == null
+        ? SubtitleSessionRepositoryImpl.createDefault()
+        : null;
+    _ownedHistoryRepo = widget.historyRepository == null
+        ? HistoryRepositoryImpl.createDefault()
+        : null;
+    _ownedBenchmarkSessionRepo = widget.qaBenchmarkRepository == null
+        ? SubtitleSessionRepositoryImpl.createDefault()
+        : null;
+    _gatewayRepo = widget.gatewayRepository ?? _ownedGatewayRepo!;
+    _sessionRepo = widget.subtitleSessionRepository ?? _ownedSessionRepo!;
+    _historyRepo = widget.historyRepository ?? _ownedHistoryRepo!;
+    _qaRepo = widget.qaBenchmarkRepository ??
+        QaBenchmarkRepositoryImpl(
+          subtitleSessionRepository: _ownedBenchmarkSessionRepo!,
+        );
+  }
+
+  @override
+  void dispose() {
+    _disposeOwnedRepositories();
+    super.dispose();
+  }
+
+  void _disposeOwnedRepositories() {
+    if (_ownedGatewayRepo != null) {
+      unawaited(_ownedGatewayRepo!.dispose());
+    }
+    if (_ownedSessionRepo != null) {
+      unawaited(_ownedSessionRepo!.dispose());
+    }
+    if (_ownedHistoryRepo != null) {
+      unawaited(_ownedHistoryRepo!.dispose());
+    }
+    if (_ownedBenchmarkSessionRepo != null) {
+      unawaited(_ownedBenchmarkSessionRepo!.dispose());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiBlocProvider(
+      providers: <BlocProvider<dynamic>>[
+        BlocProvider<GatewayBloc>(
+          create: (_) => GatewayBloc(repository: _gatewayRepo),
         ),
-      ),
+        BlocProvider<SubtitleSessionBloc>(
+          create: (_) => SubtitleSessionBloc(
+            sessionRepository: _sessionRepo,
+            gatewayRepository: _gatewayRepo,
+            historyRepository: _historyRepo,
+          ),
+        ),
+        BlocProvider<HistoryBloc>(
+          create: (_) => HistoryBloc(repository: _historyRepo)
+            ..add(const HistoryLoadRequested()),
+        ),
+        BlocProvider<QaBenchmarkBloc>(
+          create: (_) => QaBenchmarkBloc(
+            runQaBenchmarkUseCase: RunQaBenchmarkUseCase(_qaRepo),
+            gatewayRepository: _gatewayRepo,
+            historyRepository: _historyRepo,
+          ),
+        ),
+      ],
+      child: widget.child,
     );
   }
 }
